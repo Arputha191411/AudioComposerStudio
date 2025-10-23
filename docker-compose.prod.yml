@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  # Backend API Service (Production)
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    container_name: audio-composer-backend-prod
+    ports:
+      - "5000:5000"
+    volumes:
+      - audio_projects:/app/projects
+      - audio_uploads:/app/uploads
+      - audio_instance:/app/instance
+    environment:
+      - FLASK_ENV=production
+      - PYTHONUNBUFFERED=1
+      - DATABASE_URL=sqlite:///instance/audio_composer.db
+    networks:
+      - audio-composer-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/api/projects"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Frontend React Service (Production)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    container_name: audio-composer-frontend-prod
+    ports:
+      - "80:80"
+    volumes:
+      - frontend_dist:/app/dist
+    environment:
+      - VITE_API_BASE_URL=/api
+    networks:
+      - audio-composer-network
+    restart: unless-stopped
+
+  # Nginx reverse proxy for production
+  nginx:
+    image: nginx:alpine
+    container_name: audio-composer-nginx-prod
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.prod.conf:/etc/nginx/nginx.conf:ro
+      - frontend_dist:/usr/share/nginx/html:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - audio-composer-network
+    restart: unless-stopped
+
+# Named volumes for data persistence
+volumes:
+  audio_projects:
+    driver: local
+  audio_uploads:
+    driver: local
+  audio_instance:
+    driver: local
+  frontend_dist:
+    driver: local
+
+# Custom network
+networks:
+  audio-composer-network:
+    driver: bridge
